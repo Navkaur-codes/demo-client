@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Activity, Category, Customer, Data, Item, Role, Sale } from './types'
+import type { Activity, Category, Customer, Data, Item, PriceCode, RepairCode, Role, Sale } from './types'
 import { generate } from './sample'
 import { dayKey } from './format'
 
-const KEY = 'clickthrough-data-v1'
+const KEY = 'clickthrough-data-v4'
 
 function load(): Data {
   try {
@@ -11,7 +11,7 @@ function load(): Data {
     if (raw) {
       const d = JSON.parse(raw) as Data
       // Sample data is relative to the day it was made; regenerate on a new day so "Today" stays alive.
-      if (d.version === 1 && d.generatedOn === dayKey(new Date())) return d
+      if (d.version === 4 && d.generatedOn === dayKey(new Date())) return d
     }
   } catch { /* storage blocked: use fresh sample data */ }
   return generate()
@@ -102,9 +102,14 @@ export const udharBalance = (u: Data['udhar'][0]) => u.amount - u.payments.reduc
 export const customerUdhar = (d: Data, id: string) => d.udhar.filter((u) => u.customerId === id).reduce((a, u) => a + udharBalance(u), 0)
 export const custName = (cs: Customer[], id?: string) => (id ? cs.find((c) => c.id === id)?.name ?? '—' : 'Walk-in')
 export const matchesCustomer = (c: Customer, q: string) => { const s = q.trim().toLowerCase(); return !s || c.name.toLowerCase().includes(s) || c.phone.includes(s) }
-export const typeName = (cats: Category[], it: { cat: string; type: string }) => {
-  const c = cats.find((x) => x.id === it.cat)
-  return c?.types.find((t) => t.id === it.type)?.name ?? c?.name ?? ''
+export const catName = (cats: Category[], id: string) => cats.find((c) => c.id === id)?.name ?? ''
+
+// One code box for the worker: a code is either a stock quality (OA) or a repair job (F1). Codes are unique across both.
+export type CodeHit = { kind: 'stock'; item: Item; pc: PriceCode } | { kind: 'repair'; rc: RepairCode }
+export function findCode(d: Data, code: string): CodeHit | undefined {
+  const rc = d.repairs.find((x) => x.code === code)
+  if (rc) return { kind: 'repair', rc }
+  for (const item of d.items) { const pc = item.codes?.find((c) => c.code === code); if (pc) return { kind: 'stock', item, pc } }
 }
 
 interface Totals { sales: number; profit: number; bills: number; cash: number; upi: number; udhar: number; items: number }
@@ -122,7 +127,7 @@ export function searchItems(items: Item[], cats: Category[], q: string) {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return items
   return items.filter((it) => {
-    const hay = [it.name, it.loc, typeName(cats, it), cats.find((c) => c.id === it.cat)?.name, ...it.fits, ...(it.codes ?? []).flatMap((c) => [c.code, c.label])].join(' ').toLowerCase()
+    const hay = [it.name, it.loc, catName(cats, it.cat), ...it.fits, ...(it.codes ?? []).flatMap((c) => [c.code, c.label])].join(' ').toLowerCase()
     return words.every((w) => hay.includes(w))
   })
 }

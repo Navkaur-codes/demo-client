@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { searchItems, stockState, typeName, useStore } from '../store'
+import { catName, searchItems, stockState, useStore } from '../store'
 import type { Item } from '../types'
 import { Btn, Card, CategoryFilter, Chip, ChipRow, Empty, Label, Pill, QtyPill, Row, SearchBox, Segmented, Sheet, cx } from '../ui'
 
@@ -10,22 +10,21 @@ function useItemFilter() {
   const { d } = useStore()
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('')
-  const [type, setType] = useState('')
-  const list = searchItems(d.items, d.categories, q).filter((i) => (!cat || i.cat === cat) && (!type || i.type === type))
+  const list = searchItems(d.items, d.categories, q).filter((i) => !cat || i.cat === cat)
   const filters = (
     <>
       <SearchBox value={q} onChange={setQ} placeholder="Search phone model or item, e.g. note 13" />
-      <CategoryFilter cats={d.categories} cat={cat} type={type} onChange={(c, t) => { setCat(c); setType(t) }} />
+      <CategoryFilter cats={d.categories} cat={cat} onChange={setCat} />
     </>
   )
   return { q, setQ, list, filters }
 }
 
 // Stock list used by worker and owner. `extra` adds actions under a row.
-export function StockBrowser({ extra, onRow, initialFilter = 'all' }: { extra?: (it: Item) => ReactNode; onRow?: (it: Item) => void; initialFilter?: StockFilter }) {
+export function StockBrowser({ extra, onRow }: { extra?: (it: Item) => ReactNode; onRow?: (it: Item) => void }) {
   const { d } = useStore()
   const { q, setQ, list, filters } = useItemFilter()
-  const [st, setSt] = useState<StockFilter>(initialFilter)
+  const [st, setSt] = useState<StockFilter>('all')
   const [limit, setLimit] = useState(PAGE)
   const shown = st === 'all' ? list : list.filter((i) => stockState(i) === st)
   return (
@@ -45,7 +44,7 @@ export function StockBrowser({ extra, onRow, initialFilter = 'all' }: { extra?: 
         <Card>
           {shown.slice(0, limit).map((it) => (
             <Row key={it.id} onClick={onRow && (() => onRow(it))} title={it.name}
-              sub={<>{typeName(d.categories, it)} · {it.loc}{it.codes && <> · codes {it.codes.map((c) => c.code).join(', ')}</>}</>}
+              sub={<>{catName(d.categories, it.cat)} · {it.loc}{it.codes && <> · codes {it.codes.map((c) => c.code).join(', ')}</>}</>}
               right={<QtyPill item={it} />}>
               {extra?.(it)}
             </Row>
@@ -81,7 +80,7 @@ export function ItemPickerSheet({ onClose, onPick, allowOut, title = 'Pick item'
             {list.slice(0, 60).map((it) => {
               const out = it.qty <= 0 && !allowOut
               return <Row key={it.id} title={<span className={cx(out && 'text-muted')}>{it.name}</span>}
-                sub={<>{typeName(d.categories, it)} · {it.loc} · {it.codes ? `${it.codes.length} qualities` : `₹${it.price}`}</>}
+                sub={<>{catName(d.categories, it.cat)} · {it.loc} · {it.codes ? `${it.codes.length} qualities` : `₹${it.price}`}</>}
                 right={<QtyPill item={it} />}
                 onClick={out ? undefined : () => (it.codes ? setCodeFor(it) : pick(it))} />
             })}

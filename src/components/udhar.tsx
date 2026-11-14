@@ -3,6 +3,7 @@ import { udharBalance, useStore } from '../store'
 import type { Udhar } from '../types'
 import { Btn, Card, Chip, Empty, Field, Label, Money, MoneyInput, Pill, Row, Segmented, Sheet } from '../ui'
 import { MessageSheet } from './messages'
+import { PriceEditSheet, lastEdit } from './priceEdit'
 import { dateShort, rupees, time } from '../format'
 
 type UdharSheet = 'pay' | 'edit' | 'remind' | 'history'
@@ -21,7 +22,7 @@ export function UdharCard({ u }: { u: Udhar }) {
   }
   const editAmount = (next: number, reason: string) => {
     update((y) => ({ ...y, amount: next + paid, edits: [{ old: bal, new: next, reason, by: session!.name, ts: new Date().toISOString() }, ...y.edits] }))
-    log(`Edited udhar · ${c.name} ${rupees(bal)} → ${rupees(next)} · ${reason}`, 'udhar')
+    log(`Edited udhar · ${c.name} ${rupees(bal)} → ${rupees(next)} · ${reason}`, 'edit')
     setSheet(null)
     toast(`Udhar changed ${rupees(bal)} → ${rupees(next)}`)
   }
@@ -31,7 +32,7 @@ export function UdharCard({ u }: { u: Udhar }) {
         <div className="min-w-0 flex-1">
           <div className="font-semibold">{c.name}</div>
           <Label>{u.note} · since {dateShort(u.createdAt)} · {u.by}</Label>
-          {u.edits.length > 0 && <Label>Edited {rupees(u.edits[0].old)} → {rupees(u.edits[0].new)} · {u.edits[0].reason}</Label>}
+          {u.edits.length > 0 && <Label>Edited {lastEdit(u.edits)}</Label>}
         </div>
         <div className="text-right">
           <div className="text-xl font-semibold text-bad"><Money v={bal} /></div>
@@ -44,7 +45,7 @@ export function UdharCard({ u }: { u: Udhar }) {
         <Btn size="sm" onClick={() => setSheet('edit')}>Edit amount</Btn>
       </div>
       {sheet === 'pay' && <PaySheet bal={bal} onClose={() => setSheet(null)} onSave={takePayment} />}
-      {sheet === 'edit' && <EditSheet bal={bal} onClose={() => setSheet(null)} onSave={editAmount} />}
+      {sheet === 'edit' && <PriceEditSheet title="Edit udhar amount" current={bal} onClose={() => setSheet(null)} onSave={editAmount} />}
       {sheet === 'remind' && <MessageSheet title="Udhar reminder" onClose={() => setSheet(null)} phone={c.phone} templateId="t2" values={{ name: c.name.split(' ')[0], balance: String(bal) }} />}
       {sheet === 'history' && (
         <Sheet onClose={() => setSheet(null)} title={`Udhar · ${c.name}`}>
@@ -76,29 +77,6 @@ function PaySheet({ onClose, bal, onSave }: { onClose: () => void; bal: number; 
         <Field label="Amount received" error={n > bal && 'More than the balance'}><MoneyInput value={amt} onChange={setAmt} autoFocus /></Field>
         <Chip onClick={() => setAmt(String(bal))}>Full {rupees(bal)}</Chip>
         <Segmented value={pay} onChange={setPay} options={[{ value: 'cash', label: 'Cash' }, { value: 'upi', label: 'UPI' }]} />
-      </div>
-    </Sheet>
-  )
-}
-
-const REASONS = ['Bargain', 'Mistake', 'Other'] as const
-
-function EditSheet({ onClose, bal, onSave }: { onClose: () => void; bal: number; onSave: (n: number, reason: string) => void }) {
-  const [amt, setAmt] = useState('')
-  const [reason, setReason] = useState<(typeof REASONS)[number]>('Bargain')
-  const [note, setNote] = useState('')
-  const n = Number(amt)
-  const ok = amt !== '' && n < bal && (reason !== 'Other' || note.trim())
-  return (
-    <Sheet onClose={onClose} title="Edit udhar amount" footer={<Btn variant="primary" block disabled={!ok} onClick={() => onSave(n, reason === 'Other' ? `Other: ${note.trim()}` : reason)}>Save new amount</Btn>}>
-      <div className="space-y-4">
-        <div className="py-2 text-center text-2xl font-semibold num">
-          <span className="text-muted line-through">{rupees(bal)}</span> <span className="text-muted">→</span> {amt ? rupees(n) : '₹ ?'}
-        </div>
-        <Field label="New amount" error={amt !== '' && n >= bal && 'Must be less than the current balance'}><MoneyInput value={amt} onChange={setAmt} autoFocus placeholder={String(bal - 100)} /></Field>
-        <Field label="Reason"><Segmented value={reason} onChange={setReason} options={REASONS.map((r) => ({ value: r, label: r }))} /></Field>
-        {reason === 'Other' && <Field label="Write the reason"><input className="inp" value={note} onChange={(e) => setNote(e.target.value)} /></Field>}
-        <p className="text-[13px] text-muted">Saved with your name and the time. The owner sees it.</p>
       </div>
     </Sheet>
   )

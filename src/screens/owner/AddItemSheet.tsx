@@ -8,14 +8,12 @@ import { MODELS } from '../../sample'
 interface CodeRow { code: string; label: string; cost: string; min: string; qty: string }
 const blankCode = (code: string): CodeRow => ({ code, label: '', cost: '', min: '', qty: '' })
 
-// Category and type are remembered for the next item, so entering 20 cables in a row is quick.
-const last = { cat: 'cables', type: '' }
+// The category is remembered for the next item, so entering 20 cables in a row is quick.
+let lastCat = 'cables'
 
 export function AddItemSheet({ onClose, initialName }: { onClose: () => void; initialName: string }) {
   const { d, set, toast, log } = useStore()
-  const [cat, setCat] = useState(last.cat)
-  const [type, setType] = useState(last.type)
-  const [newType, setNewType] = useState<string | null>(null)
+  const [cat, setCat] = useState(lastCat)
   const [name, setName] = useState(initialName)
   const [fits, setFits] = useState<string[]>([])
   const [loc, setLoc] = useState('')
@@ -28,30 +26,23 @@ export function AddItemSheet({ onClose, initialName }: { onClose: () => void; in
   const [codes, setCodes] = useState<CodeRow[]>([blankCode('QA')])
   const [tried, setTried] = useState(false)
 
-  const category = d.categories.find((x) => x.id === cat)!
-  const usedCodes = new Set(d.items.flatMap((i) => i.codes?.map((c) => c.code) ?? []))
+  // Stock and repair codes share one code box on the Bill screen, so they must not clash.
+  const usedCodes = new Set([...d.items.flatMap((i) => i.codes?.map((c) => c.code) ?? []), ...d.repairs.map((r) => r.code)])
   const codesInvalid = codes.some((c) => !c.code || usedCodes.has(c.code) || !Number(c.cost))
   const setCodeField = (i: number, patch: Partial<CodeRow>) => setCodes(codes.map((c, k) => (k === i ? { ...c, ...patch } : c)))
   const nextCode = () => { const p = codes[0]?.code[0] ?? 'Q'; return p + ([...'ABCDEFGH'].find((ch) => !codes.some((c) => c.code === p + ch)) ?? '') }
 
-  const addType = () => {
-    const n = newType?.trim()
-    if (!n) return
-    const id = `t${Date.now()}`
-    set((x) => ({ ...x, categories: x.categories.map((k) => (k.id === cat ? { ...k, types: [...k.types, { id, name: n }] } : k)) }))
-    setType(id); setNewType(null)
-  }
   const save = () => {
     setTried(true)
     if (!name.trim() || !Number(price) || (mode === 'simple' ? !Number(cost) : codesInvalid)) return
     const pcs: PriceCode[] | undefined = mode === 'codes' ? codes.map((c) => ({ code: c.code, label: c.label || c.code, cost: Number(c.cost), min: Number(c.min || c.cost), qty: c.qty ? Number(c.qty) : undefined })) : undefined
     const it: Item = {
-      id: `i${Date.now()}`, name: name.trim(), cat, type, fits: fits.length ? fits : ['All'], loc: loc.trim() || '—', lowAt: Number(low), price: Number(price),
+      id: `i${Date.now()}`, name: name.trim(), cat, fits: fits.length ? fits : ['All'], loc: loc.trim() || '—', lowAt: Number(low), price: Number(price),
       qty: pcs ? pcs.reduce((a, c) => a + (c.qty ?? 0), 0) : Number(qty),
       ...(pcs ? { codes: pcs } : { cost: Number(cost), min: Number(min || cost) }),
     }
     set((x) => ({ ...x, items: [it, ...x.items] }))
-    last.cat = cat; last.type = type
+    lastCat = cat
     log(`Added item · ${it.name} (${it.qty})`, 'stock')
     toast(`Item added · ${it.name}`)
     onClose()
@@ -60,14 +51,7 @@ export function AddItemSheet({ onClose, initialName }: { onClose: () => void; in
   return (
     <Sheet onClose={onClose} title="Add item" wide footer={<Btn variant="primary" block onClick={save}>Save item</Btn>}>
       <div className="space-y-4">
-        <Field label="Category"><ChipRow>{d.categories.filter((k) => !k.hidden).map((k) => <Chip key={k.id} active={cat === k.id} onClick={() => { setCat(k.id); setType('') }}>{k.name}</Chip>)}</ChipRow></Field>
-        <Field label="Type">
-          <ChipRow>
-            {category.types.filter((t) => !t.hidden).map((t) => <Chip key={t.id} active={type === t.id} onClick={() => setType(t.id)}>{t.name}</Chip>)}
-            <Chip onClick={() => setNewType('')}>+ New type</Chip>
-          </ChipRow>
-          {newType !== null && <div className="mt-2 flex gap-2"><input className="inp flex-1" autoFocus value={newType} onChange={(e) => setNewType(e.target.value)} placeholder={`New type under ${category.name}`} /><Btn variant="primary" onClick={addType}>Add</Btn></div>}
-        </Field>
+        <Field label="Category"><ChipRow>{d.categories.filter((k) => !k.hidden).map((k) => <Chip key={k.id} active={cat === k.id} onClick={() => setCat(k.id)}>{k.name}</Chip>)}</ChipRow></Field>
         <Field label="Item name" error={tried && !name.trim() && 'Enter a name'}><input className="inp" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Type-C to Type-C 1m (60W)" /></Field>
         <Field label="Fits which phones" hint={fits.length ? `${fits.length} picked` : 'none picked = all'}>
           <ChipRow>{['All Type-C', ...MODELS].map((m) => <Chip key={m} active={fits.includes(m)} onClick={() => setFits(fits.includes(m) ? fits.filter((x) => x !== m) : [...fits, m])}>{m}</Chip>)}</ChipRow>
@@ -98,7 +82,7 @@ export function AddItemSheet({ onClose, initialName }: { onClose: () => void; in
                   <Field label="Min"><MoneyInput value={c.min} onChange={(v) => setCodeField(i, { min: v })} /></Field>
                   <Field label="Qty (opt.)"><NumInput value={c.qty} onChange={(v) => setCodeField(i, { qty: v })} /></Field>
                 </div>
-                {usedCodes.has(c.code) && <div className="mt-1 text-[13px] text-bad">{c.code} is already used by another item</div>}
+                {usedCodes.has(c.code) && <div className="mt-1 text-[13px] text-bad">{c.code} is already used</div>}
               </Card>
             ))}
             <Btn block variant="ghost" onClick={() => setCodes([...codes, blankCode(nextCode())])}><Plus size={18} />Add code</Btn>

@@ -28,7 +28,7 @@ export default function OwnerCustomers() {
       const h = m.get(s.customerId) ?? { spent: 0, last: '', cats: new Set<string>() }
       h.spent += saleTotal(s)
       if (s.ts > h.last) h.last = s.ts
-      s.lines.forEach((l) => h.cats.add(catOf.get(l.itemId) ?? ''))
+      s.lines.forEach((l) => { if (l.itemId) h.cats.add(catOf.get(l.itemId) ?? '') })
       m.set(s.customerId, h)
     }
     return m

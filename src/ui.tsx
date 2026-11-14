@@ -128,22 +128,12 @@ export function Chip({ active, onClick, children }: { active?: boolean; onClick:
 export function ChipRow({ children }: { children: ReactNode }) {
   return <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-1">{children}</div>
 }
-// Picking a category shows every type in it; type chips then narrow it.
-export function CategoryFilter({ cats, cat, type, onChange }: { cats: Category[]; cat: string; type: string; onChange: (cat: string, type: string) => void }) {
-  const c = cats.find((x) => x.id === cat)
+export function CategoryFilter({ cats, cat, onChange }: { cats: Category[]; cat: string; onChange: (cat: string) => void }) {
   return (
-    <div className="space-y-2">
-      <ChipRow>
-        <Chip active={!cat} onClick={() => onChange('', '')}>All</Chip>
-        {cats.filter((x) => !x.hidden).map((x) => <Chip key={x.id} active={cat === x.id} onClick={() => onChange(cat === x.id ? '' : x.id, '')}>{x.name}</Chip>)}
-      </ChipRow>
-      {c && (
-        <ChipRow>
-          <Chip active={!type} onClick={() => onChange(cat, '')}>All {c.name.toLowerCase()}</Chip>
-          {c.types.filter((t) => !t.hidden).map((t) => <Chip key={t.id} active={type === t.id} onClick={() => onChange(cat, type === t.id ? '' : t.id)}>{t.name}</Chip>)}
-        </ChipRow>
-      )}
-    </div>
+    <ChipRow>
+      <Chip active={!cat} onClick={() => onChange('')}>All</Chip>
+      {cats.filter((x) => !x.hidden).map((x) => <Chip key={x.id} active={cat === x.id} onClick={() => onChange(cat === x.id ? '' : x.id)}>{x.name}</Chip>)}
+    </ChipRow>
   )
 }
 
@@ -222,7 +212,7 @@ export function Sheet({ onClose, title, children, footer, onBack, wide }: { onCl
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-6" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-black/45" onClick={onClose} />
-      <div className={cx('relative flex max-h-[92dvh] w-full flex-col rounded-t-[20px] border border-line bg-card animate-sheet-up md:rounded-[20px]', wide ? 'md:max-w-3xl' : 'md:max-w-lg')}>
+      <div className={cx('relative flex max-h-[92dvh] w-full flex-col rounded-t-[20px] border border-line bg-card md:rounded-[20px]', wide ? 'md:max-w-3xl' : 'md:max-w-lg')}>
         <div className="flex items-center gap-1 px-2 pt-2">
           {onBack ? <IconBtn label="Back" onClick={onBack}><ChevronLeft size={22} /></IconBtn> : <span className="w-2" />}
           <h3 className="min-w-0 flex-1 truncate text-lg font-semibold">{title}</h3>
@@ -242,7 +232,7 @@ export function Toasts() {
   return createPortal(
     <div className="pointer-events-none fixed inset-x-0 bottom-[76px] z-[60] flex flex-col items-center gap-2 px-4 md:bottom-6">
       {toasts.map((t) => (
-        <div key={t.id} className="pointer-events-auto flex min-h-12 w-full max-w-md items-center gap-3 rounded-xl bg-ink px-4 text-page animate-sheet-up">
+        <div key={t.id} className="pointer-events-auto flex min-h-12 w-full max-w-md items-center gap-3 rounded-xl bg-ink px-4 text-page">
           <span className="flex-1 py-2">{t.text}</span>
           {t.undo && <button className="min-h-10 px-2 font-semibold underline underline-offset-2" onClick={() => { t.undo!(); dismissToast(t.id) }}>Undo</button>}
         </div>

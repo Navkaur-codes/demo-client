@@ -10,7 +10,7 @@ import { ActivityLog, Devices } from './more/Security'
 const PAGES: { label: string; sub: string; icon: typeof Users; body: ReactNode }[] = [
   { label: 'Workers', sub: 'Profiles, add, reset password, disable', icon: Users, body: <Workers /> },
   { label: 'Ledger & expenses', sub: 'Every sale, expense, udhar and advance', icon: BookOpen, body: <Ledger /> },
-  { label: 'Categories', sub: 'Categories and types', icon: Shapes, body: <Categories /> },
+  { label: 'Categories', sub: 'Add, hide or show categories', icon: Shapes, body: <Categories /> },
   { label: 'Message templates', sub: 'Order ready, udhar, offer, reorder', icon: MessageSquareText, body: <Templates /> },
   { label: 'Cost PIN', sub: 'Change, forgot, how long it shows', icon: KeyRound, body: <PinSettings /> },
   { label: 'Activity log', sub: 'Logins, cost reveals, wrong PINs, udhar edits', icon: ScrollText, body: <ActivityLog /> },

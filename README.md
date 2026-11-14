@@ -32,8 +32,19 @@ Build check: `npm run build`
 
 Other controls: the eye button (owner) blurs every ₹ · moon/sun = dark mode · More → Shop settings → **Reset sample data**.
 
+## What's where
+
+- **Worker tabs:** Stock · Bill · Orders · Customers · My Day.
+  - **Bill** is the one place to bill a customer. Type a code (stock quality like `OA`, or repair like `F1`), or add from **Stock**, **Repair** or **On-spot** (an item not in stock: name + CP + SP). One bill can mix all three.
+  - **My Day** → Add expense.
+  - **Orders** → a pre-order card has **Bargain** (lower the price with a reason; can't go below the advance).
+- **Owner tabs:** Analytics · Stock · Repair · Customers · More.
+  - **Repair:** the owner adds repair codes (code, name, cost). Cost is behind ⓘ + PIN. Workers only see code and name.
+  - **Analytics:** Stock / Repair / On-spot sales and profit, and **Repairs by code** for any day, month or year.
+  - **More → Ledger:** every bill (Sale / Repair / On-spot / Bill), expenses with who added them, udhar payments, advances.
+
 ## Sample data
 
-About 25 phone models, ~116 items in 8 categories with types (some with price codes such as `OA`/`OB`/`OC` folders, `BA`/`BB` batteries), some low or out of stock;
+About 25 phone models, ~116 items in 8 categories with types (some with price codes such as `OA`/`OB`/`OC` folders, `BA`/`BB` batteries), some low or out of stock; 11 repair codes (`F1`–`F4`, `B1`, `B2`, `C1`, `G1`, `K1`, `S1`, `W1`);
 30 customers; 6 pre-orders in every stage; 5 udhar entries; ~90 days of sales by Aman and Ravi; expenses.
 It is generated fresh each day so **Today** always has activity.

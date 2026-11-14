@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts'
-import { custName, typeName, useStore } from '../../store'
-import type { Item, Sale, SaleLine } from '../../types'
+import { catName, custName, useStore } from '../../store'
+import type { Item, LineKind, Sale, SaleLine } from '../../types'
 import { Btn, Card, CategoryFilter, Empty, IconBtn, Label, Money, Row, Section, Segmented, StatTile, cx } from '../../ui'
-import { SaleLineRow } from '../../components/sales'
+import { KIND_LABEL, SaleLineRow } from '../../components/sales'
 import { addDays, dateLong, dayKey, fromKey, monthKey, monthLabel, rupees, rupeesShort, time } from '../../format'
 
 type Period = 'day' | 'month' | 'year'
@@ -52,11 +52,11 @@ export default function Analytics() {
   const [month, setMonth] = useState(monthKey(new Date()))
   const [year, setYear] = useState(new Date().getFullYear())
   const [cat, setCat] = useState('')
-  const [type, setType] = useState('')
 
   const items = new Map(d.items.map((i) => [i.id, i]))
-  const lines: L[] = d.sales.flatMap((s) => s.lines.map((l) => ({ s, l, it: items.get(l.itemId) })))
-    .filter((x) => (!cat || x.it?.cat === cat) && (!type || x.it?.type === type))
+  // A category filter only matches stock lines; repair and on-spot lines have no category.
+  const lines: L[] = d.sales.flatMap((s) => s.lines.map((l) => ({ s, l, it: l.itemId ? items.get(l.itemId) : undefined })))
+    .filter((x) => !cat || x.it?.cat === cat)
   const p = periodOf(tab, day, month, year)
   const cur = lines.filter((x) => p.inCur(x.s.ts))
   const a = summary(cur), b = summary(lines.filter((x) => p.inPrev(x.s.ts)))
@@ -74,15 +74,17 @@ export default function Analytics() {
   const openBucket = (k: string) => { if (tab === 'month') { setDay(k); setTab('day') } else if (tab === 'year') { setMonth(k); setTab('month') } }
 
   const top = groupSum(cur, (x) => x.l.name + (x.l.code ? ` (${x.l.code})` : ''), value).slice(0, 6)
-  const byCat = groupSum(cur, (x) => (x.it ? (cat ? typeName(d.categories, x.it) : d.categories.find((c) => c.id === x.it!.cat)?.name ?? '') : '—'), value)
-  const workers = [...new Set(cur.map((x) => x.s.worker))].map((w) => {
-    const ls = cur.filter((x) => x.s.worker === w)
-    return { w, ...summary(ls), below: ls.filter((x) => x.l.price < x.l.min).length }
+  const byCat = groupSum(cur, (x) => (x.it ? catName(d.categories, x.it.cat) : KIND_LABEL[x.l.kind]), value)
+  const byKind = (['stock', 'repair', 'spot', 'preorder'] as LineKind[]).map((k) => { const ls = cur.filter((x) => x.l.kind === k); return { k, sales: sum(ls, value), profit: sum(ls, profit) } })
+  const repairLines = cur.filter((x) => x.l.kind === 'repair')
+  const repairCodes = [...new Set(repairLines.map((x) => x.l.code!))].map((code) => {
+    const ls = repairLines.filter((x) => x.l.code === code)
+    return { code, name: ls[0].l.name, count: sum(ls, (x) => x.l.qty), sales: sum(ls, value), profit: sum(ls, profit) }
   }).sort((x, y) => y.sales - x.sales)
 
   const exportCsv = () => {
-    const rows = [['date', 'time', 'item', 'code', 'qty', 'price', 'profit', 'worker', 'customer', 'payment'],
-      ...cur.map((x) => [dayKey(x.s.ts), time(x.s.ts), x.l.name, x.l.code ?? '', x.l.qty, x.l.price, profit(x), x.s.worker, custName(d.customers, x.s.customerId), x.s.pay])]
+    const rows = [['date', 'time', 'type', 'item', 'code', 'qty', 'price', 'profit', 'worker', 'customer', 'payment'],
+      ...cur.map((x) => [dayKey(x.s.ts), time(x.s.ts), KIND_LABEL[x.l.kind], x.l.name, x.l.code ?? '', x.l.qty, x.l.price, profit(x), x.s.worker, custName(d.customers, x.s.customerId), x.s.pay])]
     const url = URL.createObjectURL(new Blob([rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' }))
     const el = document.createElement('a'); el.href = url; el.download = `sales-${p.label.replace(/\W+/g, '-')}.csv`; el.click(); URL.revokeObjectURL(url)
   }
@@ -99,7 +101,7 @@ export default function Analytics() {
         </div>
         <IconBtn label="Next" onClick={() => !atLatest && step(1)}><ChevronRight size={22} className={cx(atLatest && 'opacity-30')} /></IconBtn>
       </div>
-      <div className="mt-3"><CategoryFilter cats={d.categories} cat={cat} type={type} onChange={(c, t) => { setCat(c); setType(t) }} /></div>
+      <div className="mt-3"><CategoryFilter cats={d.categories} cat={cat} onChange={setCat} /></div>
 
       <div className="mt-3 grid grid-cols-2 gap-3">
         <StatTile label="Sales" value={a.sales} prev={b.sales} sub={p.cmp} />
@@ -113,6 +115,11 @@ export default function Analytics() {
         <div><Label>UPI</Label><Money v={a.upi} short className="font-semibold" /></div>
         <div><Label>Udhar</Label><Money v={a.udhar} short className="font-semibold text-bad" /></div>
       </Card>
+      {!cat && (
+        <Card className="mt-3 grid grid-cols-2 gap-3 p-3 text-center">
+          {byKind.map((k) => <div key={k.k}><Label>{KIND_LABEL[k.k]}</Label><Money v={k.sales} short className="font-semibold" /><div className="text-xs text-ok">profit <Money v={k.profit} short /></div></div>)}
+        </Card>
+      )}
 
       <Section title={tab === 'day' ? 'Sales by hour' : tab === 'month' ? 'Sales per day · tap a bar' : 'Sales per month · tap a bar'}>
         <Card className={cx('h-48 p-3', hide && 'hide-amt')}>
@@ -129,11 +136,22 @@ export default function Analytics() {
 
       {tab === 'day' && <DayDetail cur={cur} day={day} showMoneyFlow={!cat} />}
 
+      {!cat && (
+        <Section title={`Repairs by code (${sum(repairLines, (x) => x.l.qty)})`}>
+          {repairCodes.length ? (
+            <Card>
+              {repairCodes.map((r) => <Row key={r.code} title={<><b className="num">{r.code}</b> · {r.name}</>} sub={<>{r.count} done · profit <Money v={r.profit} /></>} right={<Money v={r.sales} className="font-semibold" />} />)}
+              <Row title="All repairs" sub={<>profit <Money v={byKind[1].profit} /></>} right={<Money v={byKind[1].sales} className="font-semibold" />} />
+            </Card>
+          ) : <Empty text="No repairs in this period." />}
+        </Section>
+      )}
+
       <Section title="Top items">
         {top.length ? <Card>{top.map(([name, v]) => <Row key={name} title={name} right={<Money v={v} className="font-semibold" />} />)}</Card> : <Empty text="No sales in this period." />}
       </Section>
 
-      <Section title={cat ? 'By type' : 'By category'}>
+      <Section title="By category">
         <Card className={cx('space-y-2.5 p-4', hide && 'hide-amt')}>
           {byCat.map(([k, v]) => (
             <div key={k}>
@@ -142,13 +160,6 @@ export default function Analytics() {
             </div>
           ))}
           {!byCat.length && <div className="text-muted">No sales.</div>}
-        </Card>
-      </Section>
-
-      <Section title="By worker">
-        <Card>
-          {workers.map((w) => <Row key={w.w} title={w.w} sub={<>{w.bills} bills · profit <Money v={w.profit} />{w.below > 0 && <span className="text-bad"> · {w.below} below min</span>}</>} right={<Money v={w.sales} className="font-semibold" />} />)}
-          {!workers.length && <div className="p-4 text-muted">No sales.</div>}
         </Card>
       </Section>
 

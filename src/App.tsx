@@ -1,40 +1,38 @@
 import { useState, type ReactNode } from 'react'
 import {
-  ArrowLeftRight, BarChart3, Boxes, CalendarCheck, ClipboardList, Eye, EyeOff, LayoutGrid, Menu, Moon, Package, ShoppingCart, Sun, Users,
+  ArrowLeftRight, BarChart3, Boxes, CalendarCheck, ClipboardList, Eye, EyeOff, Menu, Moon, Package, ReceiptText, Sun, Users, Wrench,
 } from 'lucide-react'
 import { useStore } from './store'
 import { Btn, IconBtn, Toasts, cx } from './ui'
 import Login from './screens/Login'
 import WorkerStock from './screens/worker/Stock'
-import Sell from './screens/worker/Sell'
+import Bill from './screens/worker/Bill'
 import Orders from './screens/worker/Orders'
 import WorkerCustomers from './screens/worker/Customers'
 import MyDay from './screens/worker/MyDay'
-import Today from './screens/owner/Today'
 import Analytics from './screens/owner/Analytics'
 import OwnerStock from './screens/owner/OwnerStock'
+import Repair from './screens/owner/Repair'
 import OwnerCustomers from './screens/owner/OwnerCustomers'
 import More from './screens/owner/More'
 
-export type Nav = (tab: string, arg?: string) => void
-
 const WORKER_TABS = [
   { id: 'stock', label: 'Stock', icon: Package },
-  { id: 'sell', label: 'Sell', icon: ShoppingCart },
+  { id: 'bill', label: 'Bill', icon: ReceiptText },
   { id: 'orders', label: 'Orders', icon: ClipboardList },
   { id: 'customers', label: 'Customers', icon: Users },
   { id: 'myday', label: 'My Day', icon: CalendarCheck },
 ]
 const OWNER_TABS = [
-  { id: 'today', label: 'Today', icon: LayoutGrid },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'ostock', label: 'Stock', icon: Boxes },
+  { id: 'repair', label: 'Repair', icon: Wrench },
   { id: 'ocustomers', label: 'Customers', icon: Users },
   { id: 'more', label: 'More', icon: Menu },
 ]
 const TITLES: Record<string, string> = {
-  stock: 'Stock', sell: 'New sale', orders: 'Orders', customers: 'Customers', myday: 'My day',
-  today: 'Today', analytics: 'Analytics', ostock: 'Stock', ocustomers: 'Customers', more: 'More',
+  stock: 'Stock', bill: 'New bill', orders: 'Orders', customers: 'Customers', myday: 'My day',
+  analytics: 'Analytics', ostock: 'Stock', repair: 'Repair codes', ocustomers: 'Customers', more: 'More',
 }
 
 export default function App() {
@@ -52,12 +50,11 @@ function Shell() {
   const owner = session!.role === 'owner'
   const tabs = owner ? OWNER_TABS : WORKER_TABS
   const [tab, setTab] = useState(tabs[0].id)
-  const [arg, setArg] = useState<string>() // e.g. Today → "See all" low stock opens Stock filtered to Low
-  const nav: Nav = (t, a) => { setTab(t); setArg(a); window.scrollTo(0, 0) }
+  const nav = (t: string) => { setTab(t); window.scrollTo(0, 0) }
 
   const screen: Record<string, ReactNode> = {
-    stock: <WorkerStock />, sell: <Sell />, orders: <Orders />, customers: <WorkerCustomers />, myday: <MyDay />,
-    today: <Today nav={nav} />, analytics: <Analytics />, ostock: <OwnerStock initial={arg} />, ocustomers: <OwnerCustomers />, more: <More />,
+    stock: <WorkerStock />, bill: <Bill />, orders: <Orders />, customers: <WorkerCustomers />, myday: <MyDay />,
+    analytics: <Analytics />, ostock: <OwnerStock />, repair: <Repair />, ocustomers: <OwnerCustomers />, more: <More />,
   }
   return (
     <div className="min-h-dvh md:flex">

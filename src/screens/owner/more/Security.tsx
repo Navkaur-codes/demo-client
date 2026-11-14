@@ -4,7 +4,7 @@ import type { Activity } from '../../../types'
 import { Btn, Card, Chip, ChipRow, Label, Pill, Row } from '../../../ui'
 import { dateShort, time } from '../../../format'
 
-const KINDS: [Activity['kind'] | 'all', string][] = [['all', 'All'], ['login', 'Logins'], ['cost', 'Cost reveals'], ['pin', 'PIN'], ['udhar', 'Udhar edits']]
+const KINDS: [Activity['kind'] | 'all', string][] = [['all', 'All'], ['login', 'Logins'], ['cost', 'Cost reveals'], ['pin', 'PIN'], ['edit', 'Price edits']]
 
 export function ActivityLog() {
   const { d } = useStore()

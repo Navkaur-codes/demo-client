@@ -1,29 +1,31 @@
 import { useState } from 'react'
 import { custName, saleTotal, useStore } from '../../../store'
-import { Btn, Card, Chip, ChipRow, Field, Money, MoneyInput, Pill, Row, Section, Sheet, cx, type Tone } from '../../../ui'
+import type { Sale } from '../../../types'
+import { Btn, Card, Money, Pill, Row, Section, cx, type Tone } from '../../../ui'
+import { ExpenseSheet } from '../../../components/expenses'
+import { KIND_LABEL } from '../../../components/sales'
 import { addDays, dateShort, dayKey, rupees, time } from '../../../format'
 
 // Money in is positive, money out (expenses) negative.
 interface Entry { ts: string; kind: string; tone: Tone; text: string; amt: number }
 
+// "Sale", "Repair", "On-spot", or "Bill" when one bill mixes them.
+const billKind = (s: Sale) => {
+  const kinds = new Set(s.lines.map((l) => l.kind))
+  return kinds.size > 1 ? 'Bill' : kinds.has('stock') ? 'Sale' : KIND_LABEL[s.lines[0].kind]
+}
+
 export function Ledger() {
-  const { d, set, toast } = useStore()
+  const { d } = useStore()
   const [adding, setAdding] = useState(false)
-  const [label, setLabel] = useState('')
-  const [amt, setAmt] = useState('')
   const from = addDays(new Date(), -6).toISOString()
   const entries: Entry[] = [
-    ...d.sales.map((s): Entry => ({ ts: s.ts, kind: s.pay === 'udhar' ? 'Udhar sale' : 'Sale', tone: s.pay === 'udhar' ? 'bad' : 'neutral', text: `${s.lines.map((l) => l.name).join(' + ')} · ${s.worker} · ${custName(d.customers, s.customerId)}`, amt: saleTotal(s) })),
-    ...d.expenses.map((e): Entry => ({ ts: e.ts, kind: 'Expense', tone: 'warn', text: e.label, amt: -e.amount })),
+    ...d.sales.map((s): Entry => ({ ts: s.ts, kind: s.pay === 'udhar' ? `${billKind(s)} · udhar` : billKind(s), tone: s.pay === 'udhar' ? 'bad' : 'neutral', text: `${s.lines.map((l) => l.name).join(' + ')}${s.advance ? ' · balance after advance' : ''} · ${s.worker} · ${custName(d.customers, s.customerId)}`, amt: saleTotal(s) - (s.advance ?? 0) })),
+    ...d.expenses.map((e): Entry => ({ ts: e.ts, kind: 'Expense', tone: 'warn', text: `${e.label} · ${e.by}`, amt: -e.amount })),
     ...d.udhar.flatMap((u) => u.payments.map((p): Entry => ({ ts: p.ts, kind: 'Udhar paid', tone: 'ok', text: `${custName(d.customers, u.customerId)} · ${p.by}`, amt: p.amt }))),
     ...d.preorders.filter((p) => p.advance > 0).map((p): Entry => ({ ts: p.createdAt, kind: 'Advance', tone: 'accent', text: `${p.item} · ${custName(d.customers, p.customerId)}`, amt: p.advance })),
   ].filter((e) => e.ts >= from).sort((a, b) => b.ts.localeCompare(a.ts))
   const days = [...new Set(entries.map((e) => dayKey(e.ts)))]
-  const save = () => {
-    set((x) => ({ ...x, expenses: [...x.expenses, { id: `e${Date.now()}`, ts: new Date().toISOString(), label: label.trim(), amount: Number(amt) }] }))
-    toast(`Expense saved · ${rupees(Number(amt))}`)
-    setLabel(''); setAmt(''); setAdding(false)
-  }
   return (
     <div>
       <Btn variant="primary" block onClick={() => setAdding(true)}>Add expense</Btn>
@@ -37,15 +39,7 @@ export function Ledger() {
           </Section>
         )
       })}
-      {adding && (
-        <Sheet onClose={() => setAdding(false)} title="Add expense" footer={<Btn variant="primary" block disabled={!label.trim() || !Number(amt)} onClick={save}>Save expense</Btn>}>
-          <div className="space-y-4">
-            <Field label="What for"><input className="inp" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Tea, courier, rent" /></Field>
-            <ChipRow>{['Tea & snacks', 'Courier', 'Shop rent', 'Electricity bill', 'Packing bags'].map((x) => <Chip key={x} active={label === x} onClick={() => setLabel(x)}>{x}</Chip>)}</ChipRow>
-            <Field label="Amount"><MoneyInput value={amt} onChange={setAmt} /></Field>
-          </div>
-        </Sheet>
-      )}
+      {adding && <ExpenseSheet onClose={() => setAdding(false)} />}
     </div>
   )
 }

@@ -1,15 +1,14 @@
 import { useState } from 'react'
 import { MessageCircle, Phone, Plus } from 'lucide-react'
 import { useStore } from '../store'
-import type { Item, Preorder } from '../types'
+import type { Item, Pay, Preorder, Sale } from '../types'
 import { Btn, Card, Empty, Field, Label, LinkBtn, Money, MoneyInput, Pill, Segmented, Sheet, cx } from '../ui'
 import { CustomerPicker } from './customers'
 import { MessageSheet } from './messages'
+import { PriceEditSheet, lastEdit } from './priceEdit'
 import { dateShort, rupees } from '../format'
 
-const STAGES: { id: Preorder['status']; label: string }[] = [
-  { id: 'advance', label: 'Advance' }, { id: 'bought', label: 'Bought' }, { id: 'ready', label: 'Ready' }, { id: 'delivered', label: 'Delivered' },
-]
+const STAGES: { id: Preorder['status']; label: string }[] = [{ id: 'advance', label: 'Advance' }, { id: 'bought', label: 'Bought' }, { id: 'delivered', label: 'Delivered' }]
 
 export function NewPreorderSheet({ onClose, item }: { onClose: () => void; item?: Item }) {
   const { set, session, toast } = useStore()
@@ -23,7 +22,7 @@ export function NewPreorderSheet({ onClose, item }: { onClose: () => void; item?
     setTried(true)
     if (!cust || !what.trim() || !Number(total)) return
     const now = Date.now()
-    set((x) => ({ ...x, preorders: [{ id: `p${now}`, customerId: cust, item: what.trim(), model: model.trim() || 'Any', total: Number(total), advance: Number(adv), status: 'advance', createdAt: new Date(now).toISOString(), due: new Date(now + 3 * 864e5).toISOString(), by: session!.name }, ...x.preorders] }))
+    set((x) => ({ ...x, preorders: [{ id: `p${now}`, customerId: cust, item: what.trim(), model: model.trim() || 'Any', total: Number(total), advance: Number(adv), status: 'advance', createdAt: new Date(now).toISOString(), due: new Date(now + 3 * 864e5).toISOString(), by: session!.name, edits: [] }, ...x.preorders] }))
     toast(`Pre-order saved · advance ${rupees(Number(adv))}`)
     onClose()
   }
@@ -43,21 +42,47 @@ export function NewPreorderSheet({ onClose, item }: { onClose: () => void; item?
 }
 
 function PreorderCard({ p }: { p: Preorder }) {
-  const { d, set, toast } = useStore()
+  const { d, set, session, toast, log } = useStore()
   const c = d.customers.find((x) => x.id === p.customerId)!
-  const [sheet, setSheet] = useState<'tell' | 'deliver' | null>(null)
+  const [sheet, setSheet] = useState<'bought' | 'tell' | 'deliver' | 'bargain' | null>(null)
   const idx = STAGES.findIndex((s) => s.id === p.status)
   const bal = p.total - p.advance
-  const setStatus = (status: Preorder['status']) => set((x) => ({ ...x, preorders: x.preorders.map((y) => (y.id === p.id ? { ...y, status } : y)) }))
-  const move = (status: Preorder['status'], msg: string) => { setStatus(status); toast(msg, () => setStatus(p.status)) }
+  const update = (patch: Partial<Preorder>) => set((x) => ({ ...x, preorders: x.preorders.map((y) => (y.id === p.id ? { ...y, ...patch } : y)) }))
+  const priceEdit = (total: number, reason: string) => ({ total, edits: [{ old: p.total, new: total, reason, by: session!.name, ts: new Date().toISOString() }, ...p.edits] })
+  const bargain = (total: number, reason: string) => {
+    update(priceEdit(total, reason))
+    log(`Pre-order price · ${c.name} ${rupees(p.total)} → ${rupees(total)} · ${reason}`, 'edit')
+    toast(`Price changed ${rupees(p.total)} → ${rupees(total)}`)
+    setSheet(null)
+  }
+  const markBought = (cost: number) => {
+    update({ status: 'bought', cost })
+    toast('Marked bought · tell the customer', () => update({ status: p.status, cost: p.cost }))
+    setSheet(null)
+  }
+  // Delivery records the pre-order as a sale for its final price; the advance was already counted as cash in.
+  const deliver = (final: number, pay: Pay) => {
+    const ts = new Date().toISOString()
+    const sale: Sale = { id: `s${Date.now()}`, ts, worker: session!.name, customerId: p.customerId, pay, advance: p.advance,
+      lines: [{ kind: 'preorder', name: `${p.item} (${p.model})`, qty: 1, price: final, cost: p.cost ?? 0, min: 0 }] }
+    const prev = { preorders: d.preorders, sales: d.sales, udhar: d.udhar }
+    const patch = { status: 'delivered' as const, ...(final < p.total ? priceEdit(final, 'Bargain at delivery') : {}) }
+    const owed = final - p.advance
+    const udhar = pay === 'udhar' && owed > 0 ? [{ id: `u${Date.now()}`, customerId: p.customerId, amount: owed, original: owed, createdAt: ts, by: session!.name, note: `Pre-order · ${p.item}`, payments: [], edits: [] }, ...d.udhar] : d.udhar
+    set((x) => ({ ...x, preorders: x.preorders.map((y) => (y.id === p.id ? { ...y, ...patch } : y)), sales: [...x.sales, sale], udhar }))
+    if (final < p.total) log(`Pre-order price · ${c.name} ${rupees(p.total)} → ${rupees(final)} · Bargain at delivery`, 'edit')
+    toast(`Delivered · collected ${rupees(final - p.advance)}`, () => set((x) => ({ ...x, ...prev })))
+    setSheet(null)
+  }
   return (
     <Card className="p-4">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="font-semibold">{p.item}</div>
           <Label>{p.model} · {c.name} · due {dateShort(p.due)}</Label>
+          {p.edits.length > 0 && <Label>Price {lastEdit(p.edits)}</Label>}
         </div>
-        <Pill tone={p.status === 'delivered' ? 'ok' : p.status === 'ready' ? 'accent' : 'warn'}>{STAGES[idx].label}</Pill>
+        <Pill tone={p.status === 'delivered' ? 'ok' : p.status === 'bought' ? 'accent' : 'warn'}>{STAGES[idx].label}</Pill>
       </div>
       <div className="mt-3 flex gap-1">{STAGES.map((s, i) => <span key={s.id} className={cx('h-1.5 flex-1 rounded-full', i <= idx ? 'bg-accent' : 'bg-line')} />)}</div>
       <div className="mt-3 grid grid-cols-3 gap-2">
@@ -67,29 +92,51 @@ function PreorderCard({ p }: { p: Preorder }) {
       </div>
       {p.status !== 'delivered' && (
         <div className="mt-3 grid grid-cols-2 gap-2">
-          {p.status === 'advance' && <Btn variant="primary" className="col-span-2" onClick={() => move('bought', 'Marked bought')}>Mark bought</Btn>}
-          {p.status === 'bought' && <Btn variant="primary" className="col-span-2" onClick={() => move('ready', 'Marked ready · tell the customer')}>Mark ready</Btn>}
-          {p.status === 'ready' && (
+          {p.status === 'bought' && (
             <>
               <Btn variant="soft" onClick={() => setSheet('tell')}><MessageCircle size={18} />Tell customer</Btn>
               <LinkBtn href={`tel:+91${c.phone}`}><Phone size={18} />Call</LinkBtn>
-              <Btn variant="primary" className="col-span-2" onClick={() => setSheet('deliver')}>Delivered · collect {rupees(bal)}</Btn>
             </>
           )}
+          <Btn onClick={() => setSheet('bargain')}>Bargain</Btn>
+          {p.status === 'advance' && <Btn variant="primary" onClick={() => setSheet('bought')}>Mark bought</Btn>}
+          {p.status === 'bought' && <Btn variant="primary" onClick={() => setSheet('deliver')}>Delivered · {rupees(bal)}</Btn>}
         </div>
       )}
+      {sheet === 'bought' && <BoughtSheet onClose={() => setSheet(null)} onSave={markBought} />}
       {sheet === 'tell' && <MessageSheet title="Tell customer" onClose={() => setSheet(null)} phone={c.phone} templateId="t1" values={{ name: c.name.split(' ')[0], item: `${p.item} (${p.model})`, balance: String(bal) }} />}
-      {sheet === 'deliver' && <CollectSheet amount={bal} onClose={() => setSheet(null)} onSave={(pay) => { setSheet(null); move('delivered', `Delivered · collected ${rupees(bal)} by ${pay}`) }} />}
+      {sheet === 'bargain' && <PriceEditSheet title="Bargain pre-order price" current={p.total} lowest={p.advance} onClose={() => setSheet(null)} onSave={bargain} />}
+      {sheet === 'deliver' && <DeliverSheet p={p} onClose={() => setSheet(null)} onSave={deliver} />}
     </Card>
   )
 }
 
-function CollectSheet({ onClose, amount, onSave }: { onClose: () => void; amount: number; onSave: (pay: 'Cash' | 'UPI') => void }) {
-  const [pay, setPay] = useState<'Cash' | 'UPI'>('Cash')
+function BoughtSheet({ onClose, onSave }: { onClose: () => void; onSave: (cost: number) => void }) {
+  const [cost, setCost] = useState('')
   return (
-    <Sheet onClose={onClose} title="Deliver and collect balance" footer={<Btn variant="primary" block onClick={() => onSave(pay)}>Save</Btn>}>
-      <div className="py-2 text-center"><Label>Collect</Label><div className="text-[34px] font-semibold"><Money v={amount} /></div></div>
-      <Segmented value={pay} onChange={setPay} options={[{ value: 'Cash', label: 'Cash' }, { value: 'UPI', label: 'UPI' }]} />
+    <Sheet onClose={onClose} title="Mark bought" footer={<Btn variant="primary" block disabled={cost === ''} onClick={() => onSave(Number(cost))}>Save · bought</Btn>}>
+      <Field label="Cost price (what the shop paid)"><MoneyInput value={cost} onChange={setCost} autoFocus /></Field>
+      <p className="mt-2 text-[13px] text-muted">Used to work out the profit when the pre-order is delivered.</p>
+    </Sheet>
+  )
+}
+
+// The customer can still bargain at the counter: the final price may be lowered, but not below the advance.
+function DeliverSheet({ p, onClose, onSave }: { p: Preorder; onClose: () => void; onSave: (final: number, pay: Pay) => void }) {
+  const [final, setFinal] = useState(String(p.total))
+  const [pay, setPay] = useState<Pay>('cash')
+  const n = Number(final)
+  const error = n > p.total ? `More than the price ${rupees(p.total)}` : n < p.advance ? `Can't be less than the advance ${rupees(p.advance)}` : ''
+  return (
+    <Sheet onClose={onClose} title="Deliver and collect balance" footer={<Btn variant="primary" block disabled={!!error || final === ''} onClick={() => onSave(n, pay)}>Delivered · collect {rupees(Math.max(0, n - p.advance))}</Btn>}>
+      <div className="space-y-4">
+        <Field label="Final price" hint={n < p.total ? `bargain −${rupees(p.total - n)}` : undefined} error={error}><MoneyInput value={final} onChange={setFinal} /></Field>
+        <div className="grid grid-cols-2 gap-2 text-center">
+          <Card className="p-3"><Label>Advance paid</Label><Money v={p.advance} className="font-semibold" /></Card>
+          <Card className="p-3"><Label>Collect now</Label><Money v={Math.max(0, n - p.advance)} className="text-xl font-semibold" /></Card>
+        </div>
+        <Field label="Payment"><Segmented value={pay} onChange={setPay} options={[{ value: 'cash', label: 'Cash' }, { value: 'upi', label: 'UPI' }, { value: 'udhar', label: 'Udhar' }]} /></Field>
+      </div>
     </Sheet>
   )
 }

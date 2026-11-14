@@ -1,38 +1,31 @@
 import { useState } from 'react'
 import { useStore } from '../../../store'
-import { Btn, Card, Chip, Field, Label, NumInput, Section, Segmented, Sheet, cx } from '../../../ui'
+import { Btn, Card, Field, Label, NumInput, Row, Section, Segmented, Sheet, cx } from '../../../ui'
 
 export function Categories() {
   const { d, set, toast } = useStore()
-  const [addingTo, setAddingTo] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
-  const count = (cat: string, type?: string) => d.items.filter((i) => i.cat === cat && (!type || i.type === type)).length
-  const toggleHidden = (cat: string, type?: string) => set((x) => ({
-    ...x, categories: x.categories.map((c) => (c.id !== cat ? c : type ? { ...c, types: c.types.map((t) => (t.id === type ? { ...t, hidden: !t.hidden } : t)) } : { ...c, hidden: !c.hidden })),
-  }))
-  const addType = () => {
-    set((x) => ({ ...x, categories: x.categories.map((c) => (c.id === addingTo ? { ...c, types: [...c.types, { id: `t${Date.now()}`, name: name.trim() }] } : c)) }))
-    toast(`Type added · ${name.trim()}`)
-    setName(''); setAddingTo(null)
+  const count = (cat: string) => d.items.filter((i) => i.cat === cat).length
+  const toggleHidden = (id: string) => set((x) => ({ ...x, categories: x.categories.map((c) => (c.id === id ? { ...c, hidden: !c.hidden } : c)) }))
+  const add = () => {
+    set((x) => ({ ...x, categories: [...x.categories, { id: `cat${Date.now()}`, name: name.trim() }] }))
+    toast(`Category added · ${name.trim()}`)
+    setName(''); setAdding(false)
   }
   return (
-    <div className="space-y-3">
-      <Label>Tap a type to hide or show it. Hidden types keep their old sales in reports.</Label>
-      {d.categories.map((c) => (
-        <Card key={c.id} className="p-4">
-          <div className="flex items-center gap-2">
-            <div className={cx('flex-1 font-semibold', c.hidden && 'text-muted line-through')}>{c.name} <span className="font-normal text-muted">· {count(c.id)} items</span></div>
-            <Btn size="sm" variant="ghost" onClick={() => toggleHidden(c.id)}>{c.hidden ? 'Show' : 'Hide'}</Btn>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {c.types.map((t) => <Chip key={t.id} onClick={() => toggleHidden(c.id, t.id)}>{t.name} · {t.hidden ? 'hidden' : count(c.id, t.id)}</Chip>)}
-            <Chip onClick={() => setAddingTo(c.id)}>+ Type</Chip>
-          </div>
-        </Card>
-      ))}
-      {addingTo && (
-        <Sheet onClose={() => setAddingTo(null)} title={`New type in ${d.categories.find((c) => c.id === addingTo)?.name}`} footer={<Btn variant="primary" block disabled={!name.trim()} onClick={addType}>Add type</Btn>}>
-          <Field label="Type name"><input className="inp" value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder="e.g. Magnetic" /></Field>
+    <div>
+      <Btn variant="primary" block onClick={() => setAdding(true)}>Add category</Btn>
+      <Card className="mt-3">
+        {d.categories.map((c) => (
+          <Row key={c.id} title={<span className={cx(c.hidden && 'text-muted line-through')}>{c.name}</span>} sub={`${count(c.id)} items`}
+            right={<Btn size="sm" variant="ghost" onClick={() => toggleHidden(c.id)}>{c.hidden ? 'Show' : 'Hide'}</Btn>} />
+        ))}
+      </Card>
+      <div className="mt-2"><Label>A hidden category keeps its old sales in reports.</Label></div>
+      {adding && (
+        <Sheet onClose={() => setAdding(false)} title="New category" footer={<Btn variant="primary" block disabled={!name.trim()} onClick={add}>Add category</Btn>}>
+          <Field label="Category name"><input className="inp" value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder="e.g. Smart watches" /></Field>
         </Sheet>
       )}
     </div>

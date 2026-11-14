@@ -12,11 +12,6 @@ export default {
         bad: 'var(--red)', badsoft: 'var(--red-soft)', field: 'var(--field)',
       },
       borderRadius: { card: '14px' },
-      keyframes: {
-        // Movement only, never starts invisible (trap T8).
-        'sheet-up': { from: { transform: 'translateY(24px)' }, to: { transform: 'none' } },
-      },
-      animation: { 'sheet-up': 'sheet-up 150ms ease-out' },
     },
   },
   plugins: [],

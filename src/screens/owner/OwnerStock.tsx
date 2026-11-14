@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { FileSpreadsheet, Plus } from 'lucide-react'
-import { typeName, useStore } from '../../store'
+import { useStore } from '../../store'
 import type { Item } from '../../types'
 import { Btn, Card, Chip, ChipRow, Field, MoneyInput, NumInput, Pill, QtyPill, Row, Segmented, Sheet } from '../../ui'
 import { StockBrowser } from '../../components/stock'
@@ -11,7 +11,10 @@ import { ImportSheet } from './ImportSheet'
 
 type Open = { kind: 'add'; name: string } | { kind: 'import' } | { kind: 'restock' | 'detail' | 'reorder'; item: Item } | { kind: 'done'; id: string }
 
-export default function OwnerStock({ initial }: { initial?: string }) {
+// Cost rows for the ⓘ reveal: one per quality code, or one for a simple item.
+const costRows = (it: Item) => it.codes ?? [{ cost: it.cost ?? 0, min: it.min }]
+
+export default function OwnerStock() {
   const { d } = useStore()
   const [seg, setSeg] = useState<'items' | 'reorder'>('items')
   const [open, setOpen] = useState<Open | null>(null)
@@ -28,11 +31,11 @@ export default function OwnerStock({ initial }: { initial?: string }) {
       <div className="mt-3"><Segmented value={seg} onChange={setSeg} options={[{ value: 'items', label: `Items (${d.items.length})` }, { value: 'reorder', label: `Reorder (${d.reorders.length})` }]} /></div>
       <div className="mt-3">
         {seg === 'items' ? (
-          <StockBrowser initialFilter={initial === 'low' ? 'low' : 'all'} onRow={(item) => setOpen({ kind: 'detail', item })}
+          <StockBrowser onRow={(item) => setOpen({ kind: 'detail', item })}
             extra={(item) => (
               // Taps here act on the buttons, not the row.
               <div className="mt-1 flex items-center justify-between gap-2" onClick={(e) => e.stopPropagation()}>
-                <CostReveal item={item} />
+                <CostReveal name={item.name} rows={costRows(item)} />
                 <Btn size="sm" onClick={() => setOpen({ kind: 'restock', item })}>Restock</Btn>
               </div>
             )} />
@@ -60,13 +63,13 @@ function ItemSheet({ item, onClose, onAction }: { item: Item; onClose: () => voi
   return (
     <Sheet onClose={onClose} title={item.name}>
       <div className="space-y-4">
-        <div className="flex flex-wrap gap-2"><QtyPill item={item} /><Pill>{typeName(d.categories, item)}</Pill><Pill>{item.loc}</Pill></div>
+        <div className="flex flex-wrap gap-2"><QtyPill item={item} /><Pill>{catName}</Pill><Pill>{item.loc}</Pill></div>
         <Card>
           <Row title="Fits" sub={item.fits.join(', ')} />
           <Row title="Suggested price" right={<span className="num font-semibold">₹{item.price}</span>} />
           {item.codes?.map((c) => <Row key={c.code} title={<><b className="num">{c.code}</b> · {c.label}</>} right={c.qty != null && <span className="num text-muted">{c.qty} left</span>} />)}
         </Card>
-        <CostReveal item={item} />
+        <CostReveal name={item.name} rows={costRows(item)} />
         <Field label="Show “Low” when qty is at or below">
           <div className="flex gap-2"><div className="w-24"><NumInput value={low} onChange={setLow} /></div><Btn onClick={() => saveLow(false)}>Save</Btn><Btn variant="ghost" onClick={() => saveLow(true)}>Apply to {catName}</Btn></div>
         </Field>
