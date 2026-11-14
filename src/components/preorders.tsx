@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { MessageCircle, Phone, Plus } from 'lucide-react'
+import { MessageCircle, Phone, Plus, X } from 'lucide-react'
 import { useStore } from '../store'
 import type { Item, Pay, Preorder, Sale } from '../types'
-import { Btn, Card, Empty, Field, Label, LinkBtn, Money, MoneyInput, Pill, Segmented, Sheet, cx } from '../ui'
+import { Btn, Card, Empty, Field, IconBtn, Label, LinkBtn, Money, MoneyInput, Pill, Segmented, Sheet, cx } from '../ui'
 import { CustomerPicker } from './customers'
 import { MessageSheet } from './messages'
 import { PriceEditSheet, lastEdit } from './priceEdit'
@@ -47,6 +47,12 @@ function PreorderCard({ p }: { p: Preorder }) {
   const [sheet, setSheet] = useState<'bought' | 'tell' | 'deliver' | 'bargain' | null>(null)
   const idx = STAGES.findIndex((s) => s.id === p.status)
   const bal = p.total - p.advance
+  // Removes it from the list only; a delivered pre-order's sale stays in the reports.
+  const remove = () => {
+    const prev = d.preorders
+    set((x) => ({ ...x, preorders: x.preorders.filter((y) => y.id !== p.id) }))
+    toast(`Pre-order deleted · ${p.item}`, () => set((x) => ({ ...x, preorders: prev })))
+  }
   const update = (patch: Partial<Preorder>) => set((x) => ({ ...x, preorders: x.preorders.map((y) => (y.id === p.id ? { ...y, ...patch } : y)) }))
   const priceEdit = (total: number, reason: string) => ({ total, edits: [{ old: p.total, new: total, reason, by: session!.name, ts: new Date().toISOString() }, ...p.edits] })
   const bargain = (total: number, reason: string) => {
@@ -83,6 +89,7 @@ function PreorderCard({ p }: { p: Preorder }) {
           {p.edits.length > 0 && <Label>Price {lastEdit(p.edits)}</Label>}
         </div>
         <Pill tone={p.status === 'delivered' ? 'ok' : p.status === 'bought' ? 'accent' : 'warn'}>{STAGES[idx].label}</Pill>
+        <div className="-mr-3 -mt-3"><IconBtn label={`Delete pre-order ${p.item}`} onClick={remove}><X size={18} /></IconBtn></div>
       </div>
       <div className="mt-3 flex gap-1">{STAGES.map((s, i) => <span key={s.id} className={cx('h-1.5 flex-1 rounded-full', i <= idx ? 'bg-accent' : 'bg-line')} />)}</div>
       <div className="mt-3 grid grid-cols-3 gap-2">
