@@ -60,7 +60,7 @@ function Shell() {
     <div className="min-h-dvh md:flex">
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-line bg-card p-3 md:flex">
         <div className="px-3 py-3">
-          <div className="font-semibold">Shop Manager</div>
+          <div className="font-semibold">ShelfLekha</div>
           <div className="text-[13px] text-muted">{owner ? 'Owner' : `Worker · ${session!.name}`} · sample data</div>
         </div>
         <nav className="mt-2 flex flex-col gap-1">

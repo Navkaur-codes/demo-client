@@ -1,4 +1,4 @@
-# Shop Manager: click-through prototype
+# ShelfLekha: click-through prototype
 
 Throwaway UI to show the owner on a phone and settle the screens.
 **Sample data only.** No database, no real login, no Supabase. Everything lives in this browser (localStorage).

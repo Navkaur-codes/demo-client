@@ -28,7 +28,7 @@ export default function Login() {
 
         {step === 'login' ? (
           <>
-            <h1 className="mt-10 text-[28px] font-semibold tracking-tight">Shop Manager</h1>
+            <h1 className="mt-10 text-[28px] font-semibold tracking-tight">ShelfLekha</h1>
             <p className="mt-1 text-muted">Log in with your name and password.</p>
             <form className="mt-6 space-y-4" onSubmit={(e) => { e.preventDefault(); submit() }}>
               <Field label="Name"><input className="inp" autoComplete="username" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Aman (type “owner” for owner)" /></Field>
